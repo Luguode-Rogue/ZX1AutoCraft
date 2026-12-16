@@ -193,10 +193,20 @@ VM::Variable readVar(Machine& vm,const Script& obj,const char* name) {
 
 struct Table {
     std::map<Weapon*,std::string> items;
-    size_t slots{}, free{};
+    size_t slots{}, free{}, missingAddons{};
 };
-void collect(Machine& vm,const Script& obj,const char* name,Table& table,bool external=false) {
+void collect(Machine& vm,const Script& obj,const char* name,Table& table,bool external=false,
+             RE::TESQuest* addonQuest=nullptr) {
     auto v=readVar(vm,obj,name);
+    // An addon can expose a typed None instead of a populated NewWeapons
+    // property. It has no entries to enumerate. Manager tables remain mandatory.
+    if (addonQuest && (v.is<std::nullptr_t>() || (v.is<VM::Array>() && !VM::get<VM::Array>(v)))) {
+        auto* file=addonQuest->GetFile(0);
+        logLine(std::format("ERROR addon quest={:08X} source={} uninitialized: {} (no declarations; continuing)",
+            addonQuest->GetFormID(),file ? file->GetFilename() : std::string_view{"<dynamic>"},name));
+        ++table.missingAddons;
+        return;
+    }
     if (!v.is<VM::Array>()) throw std::runtime_error(std::string("not an array: ")+name);
     auto array=VM::get<VM::Array>(v);
     if (!array) throw std::runtime_error(std::string("uninitialized: ")+name);
@@ -262,8 +272,10 @@ void scan(Machine& vm,const Script& manager,const Table& live) {
         if (!addon) continue;
         auto flag=readVar(vm,addon,"::CraftAddonEnabled_var");
         if (!flag.is<int>()) throw std::runtime_error("CraftAddonEnabled type mismatch");
-        if (VM::get<int>(flag)>0) collect(vm,addon,"::NewWeapons_var",existing);
+        if (VM::get<int>(flag)>0) collect(vm,addon,"::NewWeapons_var",existing,false,q);
     }
+    errors+=existing.missingAddons;
+    logLine(std::format("addon scan: uninitialized={}",existing.missingAddons));
     size_t ignored=0;
     for (auto* w:dh->GetFormArray<Weapon>()) {
         if (!w || existing.items.contains(w) || live.items.contains(w) ||
@@ -401,7 +413,7 @@ void message(F4SE::MessagingInterface::Message* m) {
 }
 
 extern "C" __declspec(dllexport) bool F4SEPlugin_Query(const F4SE::QueryInterface* api,F4SE::PluginInfo* info) {
-    *info={F4SE::PluginInfo::kVersion,"ZX1AutoCraft",1};
+    *info={F4SE::PluginInfo::kVersion,"ZX1AutoCraft",2};
     return !api->IsEditor() && api->RuntimeVersion()==F4SE::RUNTIME_1_10_163;
 }
 extern "C" __declspec(dllexport) bool F4SEPlugin_Load(const F4SE::LoadInterface* api) {
@@ -409,7 +421,7 @@ extern "C" __declspec(dllexport) bool F4SEPlugin_Load(const F4SE::LoadInterface*
     F4SE::Init(api,F4SE::InitInfo{.log=false,.hook=false});
     journal.open("Data/F4SE/Plugins/ZX1AutoCraft.log",std::ios::app);
     if (!journal) return false;
-    logLine("ZX1AutoCraft 0.1.0 / Fallout 4 1.10.163");
+    logLine("ZX1AutoCraft 0.1.1 / Fallout 4 1.10.163");
     if (!F4SE::GetTaskInterface() || !F4SE::GetMessagingInterface() ||
         !F4SE::GetMessagingInterface()->RegisterListener(message)) {
         logLine("ERROR no F4SE tasks or messaging"); return false;

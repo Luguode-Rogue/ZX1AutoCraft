@@ -1,4 +1,6 @@
-# ZX1AutoCraft 0.1.0 · 地平线 ZX‑1 自动制作接入
+# ZX1AutoCraft 0.1.1 · 地平线 ZX‑1 自动制作接入
+
+0.1.1 修复了单个扩展任务的 NewWeapons 为 None 时整轮扫描中止的问题。日志记录该任务的 FormID、来源和错误计数，继续扫描其他任务并按实际外部表去重。主表和三个外部数组仍必须正常初始化。
 
 Fallout 4 1.10.163.0 · F4SE 0.6.23 · Address Library 1.10.163 · Horizon 1.9.4d · ZX‑1 Data Expansion 1.2。依赖扩容脚本已有的三组外部数组。未适配 NG 或 AE。
 
